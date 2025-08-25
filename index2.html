@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Employee Adendum PDF Generator</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; }
+    table { border-collapse: collapse; width: 100%; margin-top: 10px; }
+    td, th { border: 1px solid #000; padding: 6px; }
+    th { background: #f2f2f2; }
+    .btn { margin-top: 20px; padding: 10px 20px; cursor: pointer; }
+    #preview { display: none; } /* hidden div for rendering */
+  </style>
+</head>
+<body>
+  <h2>Upload Employee Data (Excel)</h2>
+  <input type="file" id="fileInput" accept=".xlsx,.xls" />
+  <button class="btn" onclick="generatePDFs()">Generate PDFs</button>
+
+  <div id="preview"></div> <!-- hidden preview for PDF rendering -->
+
+  <script>
+    const { jsPDF } = window.jspdf;
+
+    function formatValue(val) {
+      if (val === "" || val === undefined || val === null) return "0.00";
+      if (isNaN(val)) return val; // text stays as is
+      return Number(val).toFixed(2);
+    }
+
+    async function generatePDFs() {
+      const fileInput = document.getElementById('fileInput');
+      if (!fileInput.files.length) {
+        alert("Please upload an Excel file!");
+        return;
+      }
+
+      const file = fileInput.files[0];
+      const data = await file.arrayBuffer();
+      const workbook = XLSX.read(data, { type: "array" });
+
+      const sheet = workbook.Sheets["Data"];
+      if (!sheet) {
+        alert("No sheet named 'Data' found in Excel!");
+        return;
+      }
+
+      const rows = XLSX.utils.sheet_to_json(sheet);
+
+      for (let emp of rows) {
+        // Build the HTML content per employee
+        let htmlContent = `
+          <h3>Employee Adendum</h3>
+          <table>
+            <tr><td><b>Employee Name</b></td><td>${emp["Employee Name"] || ""}</td></tr>
+            <tr><td><b>Employee CPR</b></td><td>${emp["Employee CPR"] || ""}</td></tr>
+            <tr><td><b>Employee ID</b></td><td>${emp["Employee ID"] || ""}</td></tr>
+
+            <tr><td><b>Hourly Rate</b></td><td>${formatValue(emp["Hourly Rate"])}</td>
+                <td><b>Hours Worked</b></td><td>${formatValue(emp["Hours Worked"])}</td></tr>
+
+            <tr><td><b>Free Choice (CM)</b></td><td>${formatValue(emp["Free Choice (CM)"])}</td>
+                <td><b>Free Choice (YTD)</b></td><td>${formatValue(emp["Free Choice (YTD)"])}</td></tr>
+
+            <tr><td><b>Vacation Pay Base (CM)</b></td><td>${formatValue(emp["Vacation Pay Base (CM)"])}</td>
+                <td><b>Vacation Pay Base (YTD)</b></td><td>${formatValue(emp["Vacation Pay Base (YTD)"])}</td></tr>
+
+            <tr><td><b>Vacation Add-on 1% (CM)</b></td><td>${formatValue(emp["Vacation Add-on 1% (CM)"])}</td>
+                <td><b>Vacation Add-on 1% (YTD)</b></td><td>${formatValue(emp["Vacation Add-on 1% (YTD)"])}</td></tr>
+
+            <tr><td><b>Prayer Day Savings (CM)</b></td><td>${formatValue(emp["Prayer Day Savings (CM)"])}</td>
+                <td><b>Prayer Day Savings (YTD)</b></td><td>${formatValue(emp["Prayer Day Savings (YTD)"])}</td></tr>
+          </table>
+
+          <h4>Leave Balances</h4>
+          <table>
+            <tr><th>Type</th><th>Accrued</th><th>Used</th><th>Balance</th></tr>
+            <tr><td>Vacation</td><td>${formatValue(emp["Vacation Accrued"])}</td><td>${formatValue(emp["Vacation Used"])}</td><td>${formatValue(emp["Vacation Balance"])}</td></tr>
+            <tr><td>Vacation Trans</td><td>${formatValue(emp["Vacation Trans Accrued"])}</td><td>${formatValue(emp["Vacation Trans Used"])}</td><td>${formatValue(emp["Vacation Trans Balance"])}</td></tr>
+            <tr><td>Floating Holiday / Feriefri Dage</td><td>${formatValue(emp["Floating Holiday Accrued"])}</td><td>${formatValue(emp["Floating Holiday Used"])}</td><td>${formatValue(emp["Floating Holiday Balance"])}</td></tr>
+            <tr><td>Additional Vacation</td><td>${formatValue(emp["Additional Vacation Accrued"])}</td><td>${formatValue(emp["Additional Vacation Used"])}</td><td>${formatValue(emp["Additional Vacation Balance"])}</td></tr>
+          </table>
+        `;
+
+        // Insert into hidden preview div
+        const preview = document.getElementById("preview");
+        preview.innerHTML = htmlContent;
+        preview.style.display = "block";
+
+        // Convert to canvas then to PDF
+        const canvas = await html2canvas(preview, { scale: 2 });
+        const imgData = canvas.toDataURL("image/png");
+
+        const pdf = new jsPDF("p", "mm", "a4");
+        const pdfWidth = pdf.internal.pageSize.getWidth();
+        const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+
+        pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, pdfHeight);
+        pdf.save(`${emp["Employee Name"] || "Employee"}_Adendum.pdf`);
+
+        preview.style.display = "none";
+      }
+    }
+  </script>
+</body>
+</html>
